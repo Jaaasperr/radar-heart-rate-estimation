@@ -1,61 +1,93 @@
 # radar-heart-rate-estimation
 
-This is a personal signal-processing and machine-learning project for estimating heart rate from FMCW radar recordings. The code focuses on extracting cardiac-frequency information from complex range-bin radar matrices and producing per-segment heart-rate estimates in BPM.
+A personal radar signal-processing project for estimating heart rate from FMCW radar recordings. The project explores how to recover cardiac-frequency information from complex range-bin radar matrices and convert each radar segment into a heart-rate estimate in BPM.
 
-No raw recordings, private datasets, or concrete prediction outputs are included in this public repository.
+This public repository contains code, method notes, and a runnable inference script. It does not include raw recordings, private labels, cached features, or concrete prediction outputs.
 
-## Problem Description
+## Problem
 
-Given a radar segment represented as a complex matrix with shape similar to:
+Each input sample is a short radar segment represented as a complex matrix:
 
 ```text
 range_bins x slow_time_frames
 ```
 
-the goal is to estimate one heart-rate value for the segment:
+The goal is to estimate one heart-rate value per segment:
 
 ```text
 ids,HR
 sample_001,78.4
 ```
 
-The exact ID format is flexible. In the local experiments, IDs were used only to keep predictions aligned with input rows.
+The `ids` column is only used to keep output rows aligned with input rows.
 
-## Method Overview
+## Algorithm Overview
 
-The project includes:
+The current pipeline is a signal-processing baseline with optional supervised modeling utilities:
 
-- radar matrix loading utilities for MATLAB `.mat` files;
-- detrending and cardiac-band filtering along slow time;
-- phase, differential phase, integrated differential phase, acceleration, amplitude, and complex-signal spectral features;
-- range-bin scoring based on spectral quality and motion energy;
-- respiration-frequency estimation and soft suppression of respiration harmonics;
-- tree-based regression utilities for experiments with extracted features;
-- lightweight direct inference based on the strongest cardiac spectral peak.
+1. **Load radar segment**
+   - Read a MATLAB `.mat` file containing a complex radar matrix and slow-time sampling rate.
 
-The public code is intended as a readable project skeleton and method record. It is not packaged with private training data or generated prediction files.
+2. **Select candidate range bins**
+   - Focus on near-body range bins.
+   - Score bins using cardiac-band spectral quality and motion energy.
+   - Aggregate the strongest bins instead of trusting a single range bin.
+
+3. **Extract phase-based signals**
+   - Raw unwrapped phase.
+   - Differential phase.
+   - Integrated differential phase.
+   - Phase acceleration.
+   - Amplitude variation.
+   - Complex-signal motion descriptors.
+
+4. **Build cardiac-band spectra**
+   - Detrend each slow-time signal.
+   - Apply band-pass filtering around the plausible heart-rate band.
+   - Compute high-resolution periodograms and normalize spectra.
+
+5. **Suppress respiration artifacts**
+   - Estimate respiration frequency from low-frequency phase motion.
+   - Softly attenuate likely respiration harmonics before selecting the cardiac peak.
+
+6. **Estimate heart rate**
+   - Build a consensus spectrum across modalities.
+   - Select the dominant cleaned cardiac peak.
+   - Refine the peak location with local quadratic interpolation.
+
+7. **Optional supervised modeling**
+   - `src/inference.py` contains ExtraTrees/RandomForest utilities for experiments with labeled data.
+   - These utilities are kept for reproducibility of the project structure, but no private labels or training cache are included.
+
+## What This Project Demonstrates
+
+- A complete radar-to-heart-rate signal-processing workflow.
+- Multi-modal phase feature extraction from complex FMCW radar matrices.
+- Range-bin selection based on signal quality rather than fixed bin choice.
+- Respiration harmonic handling, which is important because respiration and motion can dominate radar phase.
+- A clean Python project layout suitable for further experimentation.
 
 ## Repository Structure
 
 ```text
 radar-heart-rate-estimation/
-├── README.md
-├── requirements.txt
-├── .gitignore
-├── LICENSE
-├── excluded_files.md
-├── src/
-│   ├── data_io.py
-│   ├── preprocessing.py
-│   ├── feature_engineering.py
-│   ├── inference.py
-│   └── utils.py
-├── scripts/
-│   └── estimate_heart_rate.py
-├── docs/
-│   └── method_notes.md
-└── examples/
-    └── example_run.md
+|-- README.md
+|-- requirements.txt
+|-- .gitignore
+|-- LICENSE
+|-- excluded_files.md
+|-- src/
+|   |-- data_io.py
+|   |-- preprocessing.py
+|   |-- feature_engineering.py
+|   |-- inference.py
+|   `-- utils.py
+|-- scripts/
+|   `-- estimate_heart_rate.py
+|-- docs/
+|   `-- method_notes.md
+`-- examples/
+    `-- example_run.md
 ```
 
 ## Installation
@@ -82,7 +114,7 @@ Run:
 python scripts/estimate_heart_rate.py --input path/to/input.csv --output outputs/predictions.csv
 ```
 
-The generated CSV contains:
+The output file contains:
 
 ```text
 ids,HR
@@ -101,23 +133,32 @@ The current loader expects a MATLAB file with a `segment_data` struct containing
 
 If your radar files use a different schema, adapt `src/data_io.py`.
 
-## Reproducibility Notes
+## Results and Outcomes
 
-This public repository does not include raw radar recordings, labels, caches, or generated predictions. The direct inference script can run on compatible local radar files, while full supervised experiments require your own dataset and labels.
+This repository does not publish private datasets, labels, or benchmark prediction files. The main outcome is the implementation of a reusable radar heart-rate estimation pipeline:
+
+- direct spectral heart-rate estimation from complex radar segments;
+- reusable feature extraction functions for supervised experiments;
+- documented design decisions and limitations;
+- a privacy-conscious public version of the project.
+
+Quantitative evaluation should be performed on a shareable dataset or on the user's own local recordings.
 
 ## Limitations
 
-- No private or raw dataset is included.
-- No concrete output CSV is included.
-- The direct estimator is a lightweight spectral baseline, not a production medical device.
-- Performance depends strongly on radar placement, range-bin quality, motion artifacts, and recording format.
+- No raw or private dataset is included.
+- No concrete prediction CSV is included.
+- The direct estimator is a research baseline, not a medical device.
+- Performance depends on radar placement, range-bin quality, motion artifacts, SNR, and recording format.
+- The supervised modeling utilities require labeled data supplied by the user.
 
 ## Future Work
 
 - Add a small synthetic or fully shareable demo dataset.
 - Add unit tests around radar loading and spectral peak estimation.
+- Add notebooks that visualize spectra and range-bin selection using non-private sample data.
 - Improve validation with open, reproducible data.
-- Explore more robust domain adaptation for range and SNR shifts.
+- Explore more robust handling of subject motion and range/SNR shifts.
 
 ## Author
 
