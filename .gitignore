@@ -1,0 +1,23 @@
+__pycache__/
+*.pyc
+
+.venv/
+.idea/
+.vscode/
+
+.cache/
+.cache*/
+cache/
+outputs/*
+*.csv
+
+# Private or large project data
+RHB_train/
+testdata/
+data/
+raw_data/
+*.mat
+*.npy
+*.npz
+*.pkl
+*.zip
