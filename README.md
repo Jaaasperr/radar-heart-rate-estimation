@@ -59,6 +59,71 @@ The current pipeline is a signal-processing baseline with optional supervised mo
    - `src/inference.py` contains ExtraTrees/RandomForest utilities for experiments with labeled data.
    - These utilities are kept for reproducibility of the project structure, but no private labels or training cache are included.
 
+## Mathematical Summary
+
+For a complex radar matrix:
+
+```text
+X(r, t) in C
+```
+
+where `r` is the range-bin index and `t` is slow time, the main phase features are:
+
+```text
+phi_r(t) = unwrap(angle(X(r, t)))
+dphi_r(t) = angle(X(r, t) * conj(X(r, t - 1)))
+Phi_r(t) = cumulative_sum(dphi_r(t))
+a_r(t) = second_difference(Phi_r(t))
+```
+
+For each candidate range bin, a cardiac-band spectrum is estimated by:
+
+```text
+P_r(f) = Periodogram(BandPass(signal_r(t), f_low, f_high))
+```
+
+The selected range bins are weighted by a quality score:
+
+```text
+score_r = spectral_snr_r * motion_energy_r^0.25
+```
+
+A consensus heart-rate spectrum is then formed from multiple modalities:
+
+```text
+P_consensus(f) = exp(mean(log(P_m(f) + epsilon)))
+```
+
+Respiration harmonics are softly attenuated:
+
+```text
+P_clean(f) = P_consensus(f) * product_k (1 - alpha * notch(f, k * f_resp))
+```
+
+The final direct estimate is:
+
+```text
+HR = 60 * argmax_f P_clean(f)
+```
+
+with a local quadratic interpolation around the spectral peak.
+
+## Evaluation Metrics
+
+The project uses regression-style heart-rate metrics:
+
+```text
+RMSE = sqrt(mean((HR_pred - HR_true)^2))
+MAE  = mean(abs(HR_pred - HR_true))
+Bias = mean(HR_pred - HR_true)
+```
+
+For tolerance-based reporting:
+
+```text
+Acc_5BPM = mean(abs(HR_pred - HR_true) <= 5)
+```
+
 ## What This Project Demonstrates
 
 - A complete radar-to-heart-rate signal-processing workflow.
@@ -133,9 +198,29 @@ The current loader expects a MATLAB file with a `segment_data` struct containing
 
 If your radar files use a different schema, adapt `src/data_io.py`.
 
-## Results and Outcomes
+## Results
 
-This repository does not publish private datasets, labels, or benchmark prediction files. The main outcome is the implementation of a reusable radar heart-rate estimation pipeline:
+The following numbers summarize internal validation experiments on private radar recordings. The underlying recordings, labels, and prediction files are not included in this public repository.
+
+| Configuration | Main idea | Internal RMSE (BPM) | Notes |
+|---|---|---:|---|
+| Direct spectral baseline | Cleaned consensus spectrum and peak picking | 20+ | Useful diagnostic baseline, but sensitive to artifacts |
+| Tree ensemble baseline | Spectral features with ExtraTrees/RandomForest | ~5.90 | Stronger than direct peak picking on labeled segments |
+| Anti-shrink / temporal refinement | Tree prediction plus spectral-track post-processing | ~5.88 | Reduced regression-to-mean behavior |
+| Best internal experimental blend | Added model-diversity correction on top of spectral features | ~5.81 | Best internal validation result observed |
+
+Additional internal diagnostics:
+
+```text
+MAE for a representative strong baseline: ~3.47 BPM
+Bias for a representative strong baseline: about +0.18 BPM
+```
+
+These values should be read as engineering reference numbers, not as a public benchmark, because the validation data is not redistributed.
+
+## Outcomes
+
+The main outcome is the implementation of a reusable radar heart-rate estimation pipeline:
 
 - direct spectral heart-rate estimation from complex radar segments;
 - reusable feature extraction functions for supervised experiments;
